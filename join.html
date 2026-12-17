@@ -176,11 +176,45 @@
     .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
     .then(function (d) {
       if (!d || !d.room) { fail("الرابط غير صالح", "يمكن تم إلغاء رابط الدعوة أو أنه غير صحيح."); return; }
+      if (d.deleted) {
+        fail(d.type === "channel" ? "تم حذف القناة" : "تم حذف المجموعة", "هذا الرابط لم يعد يعمل لأن صاحبها حذفها.");
+        return;
+      }
       render(d);
     })
     .catch(function () { fail("تعذر تحميل الدعوة", "تأكد من الإنترنت وحاول مرة ثانية."); });
 
+  // نحمّل الصورة والايموجي المتحركة قبل إظهار البطاقة، حتى تظهر كلها مرة وحدة وفورًا
+  function preload(urls, ms) {
+    return new Promise(function (res) {
+      if (!urls.length) { res(); return; }
+      var left = urls.length, done = false;
+      function fin() { if (!done) { done = true; res(); } }
+      function one() { if (--left <= 0) fin(); }
+      window.__keep = window.__keep || [];
+      urls.forEach(function (u) {
+        var i = new Image();
+        i.referrerPolicy = "no-referrer";
+        i.onload = one; i.onerror = one;
+        i.src = u;
+        window.__keep.push(i);
+      });
+      setTimeout(fin, ms);
+    });
+  }
+
   function render(d) {
+    var urls = [], seen = {}, m, re = /:ce_([A-Za-z0-9_\-]{6,40}):/g, nm = String(d.name == null ? "" : d.name);
+    var ph = safeUrl(d.photo);
+    if (ph) urls.push(ph);
+    while ((m = re.exec(nm))) {
+      var u = safeUrl(d.emojis && d.emojis[m[1]]);
+      if (u && !seen[u]) { seen[u] = 1; urls.push(u); }
+    }
+    preload(urls, 3500).then(function () { build(d); });
+  }
+
+  function build(d) {
     var channel = d.type === "channel";
     var name = plain(d.name) || (channel ? "قناة" : "مجموعة");
     var rawName = String(d.name == null ? "" : d.name);
